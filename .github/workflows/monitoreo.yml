@@ -1,0 +1,61 @@
+name: Monitoreo AgendaTurnos
+# Ejecuta una prueba reproducible de rendimiento sin alterar el pipeline CI/CD.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/monitoreo.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  medir:
+    name: Tres mediciones de rendimiento
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Iniciar servicio en entorno simulado
+        run: |
+          mkdir -p evidencia-monitoreo
+          docker compose up -d --build --wait --wait-timeout 60
+          docker compose ps | tee evidencia-monitoreo/estado.txt
+      # Se mide el mismo contenedor, sin recrearlo entre las muestras.
+      - name: Medicion 1 - servicio recien iniciado
+        run: |
+          date -u +"%Y-%m-%dT%H:%M:%SZ" | tee evidencia-monitoreo/01-inicio.txt
+          docker stats --no-stream agendaturnos-web | tee -a evidencia-monitoreo/01-inicio.txt
+      # 20 solicitudes secuenciales; las respuestas no satisfactorias detienen la carga.
+      - name: Generar 20 solicitudes HTTP
+        run: |
+          printf 'solicitud,http,segundos\n' | tee evidencia-monitoreo/solicitudes.csv
+          for i in $(seq 1 20); do
+            printf '%s,' "$i" | tee -a evidencia-monitoreo/solicitudes.csv
+            curl --fail --silent --show-error --max-time 5 --output /dev/null --write-out '%{http_code},%{time_total}\n' http://localhost:8080/verificacion.html | tee -a evidencia-monitoreo/solicitudes.csv
+          done
+          date -u +"%Y-%m-%dT%H:%M:%SZ" | tee evidencia-monitoreo/02-despues-de-carga.txt
+          docker stats --no-stream agendaturnos-web | tee -a evidencia-monitoreo/02-despues-de-carga.txt
+      # Sin solicitudes nuevas de la carga; permanece activo el healthcheck.
+      - name: Medicion 3 - reposo de 30 segundos
+        run: |
+          sleep 30
+          date -u +"%Y-%m-%dT%H:%M:%SZ" | tee evidencia-monitoreo/03-reposo.txt
+          docker stats --no-stream agendaturnos-web | tee -a evidencia-monitoreo/03-reposo.txt
+      - name: Conservar logs y estado final
+        if: always()
+        run: |
+          mkdir -p evidencia-monitoreo
+          docker logs --timestamps agendaturnos-web > evidencia-monitoreo/logs.txt 2>&1 || true
+          docker compose ps -a > evidencia-monitoreo/estado-final.txt 2>&1 || true
+      - name: Finalizar contenedores
+        if: always()
+        run: docker compose down --remove-orphans
+      - name: Guardar evidencia
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-monitoreo
+          path: evidencia-monitoreo/
+          retention-days: 30
