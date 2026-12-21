@@ -1,0 +1,8 @@
+evidencias/
+.env
+.env.*
+*.log
+*.tar
+*.zip
+__pycache__/
+.DS_Store

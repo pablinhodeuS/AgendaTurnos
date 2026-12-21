@@ -1,0 +1,127 @@
+name: AgendaTurnos CI/CD
+
+# Integra cada push y los pull requests destinados a main.
+# Solo los push a main pueden activar el despliegue simulado.
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  APP_IMAGE: agendaturnos:${{ github.sha }}
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      # Descarga la revisión exacta que disparó el workflow.
+      - name: Checkout
+        uses: actions/checkout@v4
+      # Verifica sintaxis de Compose y empaqueta los archivos estáticos.
+      - name: Validar configuración
+        run: docker compose config --quiet
+      - name: Construir imagen Docker
+        run: |
+          docker build --tag "$APP_IMAGE" .
+          docker image inspect "$APP_IMAGE" --format '{{.Id}}' | tee image-id.txt
+      # Los runners son independientes: se transfiere exactamente la imagen construida.
+      - name: Guardar imagen
+        run: docker save "$APP_IMAGE" --output agendaturnos.tar
+      - name: Publicar artefacto de build
+        uses: actions/upload-artifact@v4
+        with:
+          name: imagen-construida
+          path: |
+            agendaturnos.tar
+            image-id.txt
+          retention-days: 7
+
+  test:
+    name: Test
+    needs: build # No se inicia si build falla.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Descargar imagen construida
+        uses: actions/download-artifact@v4
+        with:
+          name: imagen-construida
+      # Confirma que el ID cargado corresponde exactamente al build.
+      - name: Cargar y verificar imagen
+        run: |
+          docker load --input agendaturnos.tar
+          test "$(docker image inspect "$APP_IMAGE" --format '{{.Id}}')" = "$(cat image-id.txt)"
+      - name: Levantar servicio para pruebas
+        run: docker compose up -d --no-build --pull never --wait --wait-timeout 60
+      # curl + comparaciones de códigos y marcadores; error -> salida distinta de cero.
+      - name: Pruebas HTTP y de contenido
+        run: bash scripts/test-http.sh
+      # Conserva diagnóstico incluso si una validación falla.
+      - name: Capturar diagnóstico de pruebas
+        if: always()
+        run: |
+          mkdir -p evidencia-test
+          docker compose ps -a > evidencia-test/estado.txt 2>&1 || true
+          docker compose logs --no-color > evidencia-test/logs.txt 2>&1 || true
+      - name: Limpiar entorno de pruebas
+        if: always()
+        run: docker compose down --remove-orphans
+      - name: Guardar evidencia de test
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-test
+          path: evidencia-test/
+
+  deploy:
+    name: Deploy simulado
+    needs: test # La aprobación de test es una condición necesaria.
+    # Un PR jamás despliega; solo push a main tras éxito de test.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Descargar imagen aprobada
+        uses: actions/download-artifact@v4
+        with:
+          name: imagen-construida
+      - name: Cargar y verificar imagen
+        run: |
+          docker load --input agendaturnos.tar
+          test "$(docker image inspect "$APP_IMAGE" --format '{{.Id}}')" = "$(cat image-id.txt)"
+      # No se reconstruye ni descarga otra versión; se espera al healthcheck.
+      - name: Despliegue con Docker Compose
+        run: docker compose up -d --no-build --pull never --wait --wait-timeout 60
+      - name: Verificar estado del contenedor
+        run: |
+          docker compose ps
+          test "$(docker inspect --format '{{.State.Health.Status}}' agendaturnos-web)" = healthy
+      - name: Consultar ruta de verificación
+        run: |
+          mkdir -p evidencia-deploy
+          curl --fail --silent --show-error --max-time 5 --dump-header evidencia-deploy/http-headers.txt http://localhost:8080/verificacion.html | tee evidencia-deploy/verificacion.html
+          grep -Fq AGENDA_TURNOS_OK evidencia-deploy/verificacion.html
+      # Captura evidencia de la ejecución del runner, no de Docker Desktop local.
+      - name: Registrar estado, logs y métricas
+        if: always()
+        run: |
+          mkdir -p evidencia-deploy
+          docker compose ps -a | tee evidencia-deploy/estado.txt
+          docker logs --timestamps agendaturnos-web > evidencia-deploy/logs.txt 2>&1 || true
+          docker stats --no-stream agendaturnos-web > evidencia-deploy/stats.txt 2>&1 || true
+      # El despliegue es temporal: limpieza aun ante errores.
+      - name: Finalizar contenedores
+        if: always()
+        run: docker compose down --remove-orphans
+      - name: Conservar evidencia del deploy
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-deploy
+          path: evidencia-deploy/

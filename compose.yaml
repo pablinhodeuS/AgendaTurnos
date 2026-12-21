@@ -1,0 +1,17 @@
+services:
+  web:
+    # CI sustituye APP_IMAGE por la etiqueta del commit; local usa agendaturnos:local.
+    image: ${APP_IMAGE:-agendaturnos:local}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: agendaturnos-web
+    ports:
+      - "127.0.0.1:8080:80"
+    healthcheck:
+      # BusyBox wget viene incluido en Alpine; comprueba la ruta y su contenido.
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1/verificacion.html | grep -q AGENDA_TURNOS_OK"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s

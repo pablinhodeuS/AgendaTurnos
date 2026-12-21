@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AgendaTurnos | Atención ambulatoria</title>
+  <link rel="stylesheet" href="estilos.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+<header class="header">
+  <div class="wrap nav">
+    <a href="./" class="brand"><span class="brand-mark" aria-hidden="true">+</span><span>AgendaTurnos<small>Red de atención ambulatoria</small></span></a>
+    <nav aria-label="Navegación principal"><a href="#especialidades">Especialidades</a><a href="#solicitud">Solicitar hora</a><a href="verificacion.html">Verificación</a></nav>
+  </div>
+</header>
+<main class="wrap">
+  <section class="hero">
+    <div>
+      <p class="eyebrow">Atención ambulatoria</p>
+      <h1>Tu salud, en tu tiempo.</h1>
+      <p>Consulta nuestras especialidades y revisa los horarios disponibles de manera sencilla.</p>
+      <a class="button" href="#solicitud">Consultar horas disponibles</a>
+    </div>
+    <div class="status" aria-live="polite">
+      <span class="eyebrow">ESTADO DEL SERVICIO</span>
+      <p class="state"><span class="dot" id="status-dot"></span><strong id="status-text">Verificando servicio…</strong></p>
+      <p id="status-detail">Consultando la disponibilidad del portal.</p>
+      <a href="verificacion.html">Ver estado técnico del servicio →</a>
+    </div>
+  </section>
+
+  <section id="especialidades" class="section">
+    <h2>Especialidades y horarios</h2>
+    <p class="muted">Horarios referenciales para fines de demostración; no corresponden a reservas reales.</p>
+    <div class="cards">
+      <article class="card"><h3>Medicina general</h3><p>Evaluación y atención primaria.</p><span class="day">Lunes a viernes</span><div class="times"><button type="button" data-specialty="Medicina general">09:00</button><button type="button" data-specialty="Medicina general">11:30</button><button type="button" data-specialty="Medicina general">15:00</button></div></article>
+      <article class="card"><h3>Pediatría</h3><p>Atención ambulatoria infantil.</p><span class="day">Lunes, miércoles y viernes</span><div class="times"><button type="button" data-specialty="Pediatría">09:30</button><button type="button" data-specialty="Pediatría">12:00</button><button type="button" data-specialty="Pediatría">16:00</button></div></article>
+      <article class="card"><h3>Dermatología</h3><p>Consulta para el cuidado de la piel.</p><span class="day">Martes y jueves</span><div class="times"><button type="button" data-specialty="Dermatología">10:00</button><button type="button" data-specialty="Dermatología">14:30</button><button type="button" data-specialty="Dermatología">17:00</button></div></article>
+    </div>
+  </section>
+
+  <section id="solicitud" class="section booking">
+    <div><p class="eyebrow">AGENDA DE DEMOSTRACIÓN</p><h2>Solicitud de hora médica</h2><p class="muted">Selecciona una especialidad y un horario. Este formulario es una maqueta: no envía, almacena ni reserva horas.</p></div>
+    <form id="request-form">
+      <label for="specialty">Especialidad</label>
+      <select id="specialty" required><option value="">Seleccionar especialidad</option><option>Medicina general</option><option>Pediatría</option><option>Dermatología</option></select>
+      <label for="time">Horario referencial</label>
+      <select id="time" required><option value="">Seleccionar horario</option></select>
+      <button type="button" id="simulate" class="button">Simular solicitud</button>
+      <p id="feedback" role="status"></p>
+    </form>
+  </section>
+</main>
+<footer><div class="wrap">AgendaTurnos · Portal académico de demostración. Sin datos personales ni reservas reales.</div></footer>
+</body>
+</html>
